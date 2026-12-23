@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analog Clock & Indian Festival Calendar</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Yatra+One&family=Mukta:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#1b2150;--accent:#c2185b;--gold:#e8a317}
+[data-bs-theme=dark]{--bg:#10142f;--card:#1a2047;--ink:#eef0ff;--accent:#ff6fa5;--gold:#ffc44d}
+body{background:var(--bg);color:var(--ink);font-family:Mukta,sans-serif}
+h1,h2{font-family:'Yatra One',serif}
+.panel{background:var(--card);border-radius:18px;padding:1.25rem;border-top:5px solid var(--gold)}
+#clock{width:100%;max-width:300px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.day{border:1px solid #8884;border-radius:8px;background:none;color:inherit;min-height:74px;padding:3px;text-align:left;overflow:hidden}
+.day b{display:block}
+.day small{display:block;font-size:.68rem;line-height:1.15;color:var(--accent)}
+.day.sun b{color:var(--accent)}
+.day.today{border:2px solid var(--gold)}
+.day.sel{background:#e8a31733}
+.wd{text-align:center;font-weight:600}
+@media(max-width:576px){.day{min-height:52px}.day small{font-size:0;height:6px;width:6px;border-radius:50%;background:var(--accent);display:inline-block;margin-right:2px}}
+</style>
+</head>
+<body>
+<main class="container py-4">
+  <header class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 m-0">Utsav Calendar</h1>
+    <button id="theme" class="btn btn-outline-secondary">Dark mode</button>
+  </header>
+  <div class="row g-3">
+    <aside class="col-lg-4">
+      <div class="panel text-center">
+        <svg id="clock" viewBox="-100 -100 200 200" role="img" aria-label="Analog clock"></svg>
+        <div id="digital" class="h4 mt-2"></div>
+      </div>
+      <div class="panel mt-3">
+        <h2 class="h5">Festivals this month</h2>
+        <ul id="list" class="list-unstyled m-0"></ul>
+      </div>
+    </aside>
+    <section class="col-lg-8">
+      <div class="panel">
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          <button id="prev" class="btn btn-outline-secondary">Previous</button>
+          <select id="month" class="form-select w-auto" aria-label="Month"></select>
+          <select id="year" class="form-select w-auto" aria-label="Year"></select>
+          <button id="next" class="btn btn-outline-secondary">Next</button>
+          <button id="todayBtn" class="btn btn-warning ms-auto">Today</button>
+        </div>
+        <div id="cal" class="grid"></div>
+        <p id="info" class="mt-3 mb-0 fw-semibold" aria-live="polite"></p>
+      </div>
+      <p class="small mt-2">Lunar festival dates are calculated (IST) and can differ by a day from your regional panchang. Eid dates are approximate.</p>
+    </section>
+  </div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const MONTHS='January February March April May June July August September October November December'.split(' ');
+
+/* ---------- Clock ---------- */
+let face='<circle r="96" fill="none" stroke="var(--gold)" stroke-width="5"/>';
+for(let i=0;i<60;i++) face+=`<line y1="-90" y2="${i%5?-86:-80}" stroke="currentColor" stroke-width="${i%5?.7:2}" transform="rotate(${i*6})"/>`;
+for(let n=1;n<=12;n++){const a=n*Math.PI/6;face+=`<text x="${68*Math.sin(a)}" y="${-68*Math.cos(a)+5}" text-anchor="middle" font-size="14" fill="currentColor">${n}</text>`;}
+face+='<line id="h" y2="-45" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><line id="m" y2="-66" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><line id="s" y1="14" y2="-78" stroke="var(--accent)" stroke-width="1.5"/><circle r="4" fill="var(--accent)"/>';
+$('clock').innerHTML=face;
+function tick(){
+  const d=new Date(),s=d.getSeconds(),m=d.getMinutes()+s/60,h=d.getHours()%12+m/60;
+  $('h').setAttribute('transform',`rotate(${h*30})`);
+  $('m').setAttribute('transform',`rotate(${m*6})`);
+  $('s').setAttribute('transform',`rotate(${s*6})`);
+  $('digital').textContent=d.toLocaleTimeString('en-IN');
+}
+tick();setInterval(tick,1000);
+
+/* ---------- Astronomy (approximate) ---------- */
+const R=Math.PI/180, norm=x=>((x%360)+360)%360, sin=x=>Math.sin(x*R);
+const J=(y,m,d,h)=>Date.UTC(y,m,d)/864e5+2440587.5+(h-5.5)/24; // h = IST hour
+function sun(j){const d=j-2451545,g=357.529+.98560028*d;return norm(280.459+.98564736*d+1.915*sin(g)+.02*sin(2*g));}
+function moon(j){
+  const d=j-2451545,L=218.316+13.176396*d,M=134.963+13.064993*d,S=357.529+.98560028*d,D=297.85+12.190749*d,F=93.272+13.22935*d;
+  return norm(L+6.289*sin(M)+1.274*sin(2*D-M)+.658*sin(2*D)+.214*sin(2*M)-.186*sin(S)-.114*sin(2*F)+.059*sin(2*D-2*M)+.057*sin(2*D-S-M)+.053*sin(2*D+M)+.046*sin(2*D-S)+.041*sin(M-S)-.035*sin(D)-.031*sin(M+S));
+}
+const ayan=j=>23.853+.0000382*(j-2451545);
+const sign=j=>Math.floor(norm(sun(j)-ayan(j))/30);
+const elong=j=>norm(moon(j)-sun(j));
+const tithi=j=>Math.floor(elong(j)/12);
+function newMoon(j){for(let i=0;i<5;i++) j-=(norm(elong(j)+180)-180)/12.19;return j;}
+function lunarMonth(j){
+  const a=newMoon(j-elong(j)/12.19),b=newMoon(a+29.53);
+  return {m:(sign(a)+1)%12, adhik:sign(a)===sign(b)};
+}
+
+/* ---------- Festivals: [name, lunar month 0=Chaitra, tithi 0-29, IST hour] ---------- */
+const LUNAR=[
+['Ugadi / Gudi Padwa',0,0,6],['Rama Navami',0,8,12],['Hanuman Jayanti',0,14,6],['Akshaya Tritiya',1,2,10],['Buddha Purnima',1,14,6],['Rath Yatra',3,1,6],['Guru Purnima',3,14,9],['Raksha Bandhan',4,14,14],['Krishna Janmashtami',4,22,24],['Ganesh Chaturthi',5,3,12],['Navratri begins',6,0,6],['Durga Ashtami',6,7,9],['Dussehra',6,9,14],['Karwa Chauth',6,18,21],['Dhanteras',6,27,18.5],['Diwali',6,29,18.5],['Govardhan Puja',7,0,9],['Bhai Dooj',7,1,14],['Chhath Puja',7,5,18],['Guru Nanak Jayanti',7,14,9],['Vasant Panchami',10,4,9],['Maha Shivaratri',10,28,24],['Holika Dahan',11,14,18.5]];
+const FIXED={'0-26':['Republic Day',1950],'3-14':['Ambedkar Jayanti',1948],'7-15':['Independence Day',1947],'8-5':["Teachers' Day",1962],'9-2':['Gandhi Jayanti',1948],'10-14':["Children's Day",1964],'11-25':['Christmas',1900]};
+
+let hijri;
+try{hijri=new Intl.DateTimeFormat('en-u-ca-islamic-civil',{month:'numeric',day:'numeric',timeZone:'UTC'});}catch(e){}
+
+function festivals(y,m,d){
+  const out=[],f=FIXED[m+'-'+d];
+  if(f&&y>=f[1]) out.push(f[0]);
+  const cache={};
+  for(const [name,month,t,h] of LUNAR){
+    const j=J(y,m,d,h);
+    const c=cache[h]||(cache[h]=[tithi(j),tithi(j-1)]);
+    const same=c[0]===t&&c[1]!==t;
+    const skipped=c[1]===(t+29)%30&&c[0]===(t+1)%30;
+    if(!same&&!skipped) continue;
+    const lm=lunarMonth(skipped&&t!==0?j-1:j);
+    if(lm.m===month&&!lm.adhik) out.push(name);
+  }
+  // Holi is the day after Holika Dahan
+  const p=new Date(Date.UTC(y,m,d-1));
+  if(m===1||m===2||m===3){
+    const j=J(p.getUTCFullYear(),p.getUTCMonth(),p.getUTCDate(),18.5);
+    const a=tithi(j),b=tithi(j-1);
+    if(((a===14&&b!==14)||(b===13&&a===15))&&lunarMonth(a===15?j-1:j).m===11) out.push('Holi');
+  }
+  const now=sign(J(y,m,d,18)),before=sign(J(y,m,d,-6));
+  if(now!==before&&now===9) out.push('Makar Sankranti / Pongal');
+  if(now!==before&&now===0) out.push('Baisakhi / Solar New Year');
+  const sr=J(y,m,d,6),nak=j=>Math.floor(norm(moon(j)-ayan(j))/(360/27));
+  if(sign(sr)===4&&nak(sr)===21&&nak(sr-1)!==21) out.push('Onam');
+  if(hijri){
+    const x=hijri.format(new Date(Date.UTC(y,m,d,12)));
+    if(x==='10/1') out.push('Eid al-Fitr (approx.)');
+    if(x==='12/10') out.push('Eid al-Adha (approx.)');
+  }
+  return out;
+}
+
+/* ---------- Calendar ---------- */
+const now=new Date();
+let year=Math.min(2100,Math.max(1900,now.getFullYear())),month=now.getMonth(),picked=null;
+MONTHS.forEach((n,i)=>$('month').add(new Option(n,i)));
+for(let y=1900;y<=2100;y++) $('year').add(new Option(y,y));
+
+function render(){
+  $('month').value=month;$('year').value=year;
+  $('prev').disabled=year===1900&&month===0;
+  $('next').disabled=year===2100&&month===11;
+  const cal=$('cal'),list=$('list');
+  cal.innerHTML='Sun Mon Tue Wed Thu Fri Sat'.split(' ').map(w=>`<div class="wd">${w}</div>`).join('')+'<div></div>'.repeat(new Date(year,month,1).getDay());
+  list.innerHTML='';$('info').textContent='';
+  const total=new Date(year,month+1,0).getDate();
+  for(let d=1;d<=total;d++){
+    const f=festivals(year,month,d),date=new Date(year,month,d),b=document.createElement('button');
+    b.className='day';
+    if(!date.getDay()) b.classList.add('sun');
+    if(date.toDateString()===new Date().toDateString()) b.classList.add('today');
+    if(d===picked) b.classList.add('sel');
+    b.innerHTML=`<b>${d}</b>`+f.map(x=>`<small>${x}</small>`).join('');
+    const text=`${date.toDateString()}: ${f.join(', ')||'No listed festival'}`;
+    b.setAttribute('aria-label',text);
+    b.onclick=()=>{picked=d;cal.querySelectorAll('.sel').forEach(e=>e.classList.remove('sel'));b.classList.add('sel');$('info').textContent=text;};
+    cal.appendChild(b);
+    if(d===picked) $('info').textContent=text;
+    f.forEach(x=>list.insertAdjacentHTML('beforeend',`<li class="mb-1"><b>${d} ${MONTHS[month].slice(0,3)}</b> ${x}</li>`));
+  }
+  if(!list.innerHTML) list.innerHTML='<li>No listed festivals this month.</li>';
+}
+function shift(n){
+  const t=new Date(year,month+n,1);
+  if(t.getFullYear()<1900||t.getFullYear()>2100) return;
+  year=t.getFullYear();month=t.getMonth();picked=null;render();
+}
+$('prev').onclick=()=>shift(-1);
+$('next').onclick=()=>shift(1);
+$('month').onchange=e=>{month=+e.target.value;picked=null;render();};
+$('year').onchange=e=>{year=+e.target.value;picked=null;render();};
+$('todayBtn').onclick=()=>{const t=new Date();year=Math.min(2100,Math.max(1900,t.getFullYear()));month=t.getMonth();picked=t.getDate();render();};
+
+/* ---------- Theme ---------- */
+function setTheme(t){
+  document.documentElement.dataset.bsTheme=t;
+  $('theme').textContent=t==='dark'?'Light mode':'Dark mode';
+  try{localStorage.setItem('theme',t);}catch(e){}
+}
+let saved;try{saved=localStorage.getItem('theme');}catch(e){}
+setTheme(saved||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));
+$('theme').onclick=()=>setTheme(document.documentElement.dataset.bsTheme==='dark'?'light':'dark');
+render();
+</script>
+</body>
+</html>
